@@ -1,0 +1,6 @@
+{
+  "name": "مدار — استوديو رقمي لتصميم المواقع والهويات",
+  "description": "استوديو رقمي متكامل يصمّم مواقع الشركات، المتاجر الإلكترونية، والهويات البصرية بنتائج قابلة للقياس.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
