@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Camera,
   FilePlus2,
@@ -12,7 +11,6 @@ import {
   Settings,
   Trash2,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   computeSessionStats,
   createEmptySession,
@@ -22,35 +20,28 @@ import type { Session } from '../../../domain/model/Models';
 import { buildResentMap } from '../../../domain/parser/ResentAndSearchHelper';
 import { formatIqd } from '../../../domain/parser/TextCleanupHelper';
 import { navigate } from '../../../lib/router';
+import { useAllCloudData } from '../../../lib/useFirestoreData';
 import { ArabicTopBar, ConfirmDialog } from '../../components/CommonComponents';
 
 export function HomeScreen() {
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
 
-  const data = useLiveQuery(async () => {
-    const [sessions, groups, items, scans, resent] = await Promise.all([
-      db.sessions.orderBy('createdAt').reverse().toArray(),
-      db.manifest_groups.toArray(),
-      db.manifest_items.toArray(),
-      db.scan_records.toArray(),
-      db.resent_parcels.toArray(),
-    ]);
-    return { sessions, groups, items, scans, resent };
-  }, []);
+  const cloud = useAllCloudData();
+  const sessions = cloud.sessions;
 
   const sessionCards = useMemo(() => {
-    if (!data) return [];
-    const resentMap = buildResentMap(data.resent);
-    return data.sessions.map((session) => {
-      const sGroups = data.groups.filter((g) => g.sessionId === session.id);
-      const sItems = data.items.filter((it) => it.sessionId === session.id);
-      const sScans = data.scans.filter((sc) => sc.sessionId === session.id);
+    if (!sessions) return [];
+    const resentMap = buildResentMap(cloud.resent);
+    return sessions.map((session) => {
+      const sGroups = cloud.groups.filter((g) => g.sessionId === session.id);
+      const sItems = cloud.items.filter((it) => it.sessionId === session.id);
+      const sScans = cloud.scans.filter((sc) => sc.sessionId === session.id);
       const stats = computeSessionStats(session, sItems, sScans, resentMap);
       return { session, groups: sGroups, stats };
     });
-  }, [data]);
+  }, [sessions, cloud.groups, cloud.items, cloud.scans, cloud.resent]);
 
-  const resentCount = data?.resent.length ?? 0;
+  const resentCount = cloud.resent.length;
 
   const handleCreateSingle = async () => {
     const id = await createEmptySession('', false);
@@ -177,9 +168,9 @@ export function HomeScreen() {
             )}
           </div>
 
-          {!data ? (
+          {!cloud.ready ? (
             <div className="p-10 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
-              جاري تحميل الجلسات...
+              جاري تحميل الجلسات من السحابة...
             </div>
           ) : sessionCards.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#131D2A] p-10 sm:p-14 text-center space-y-4">

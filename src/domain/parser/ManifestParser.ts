@@ -211,7 +211,7 @@ function sanitizeParsedRow(
   defaultManifestNumber: string,
   defaultDate: string,
   rowIndex: number
-): Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'> | null {
+): Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'> | null {
   const waybill = cleanWaybillCode(raw.waybillNumber);
   if (!waybill) return null;
 
@@ -262,8 +262,8 @@ function parseRowsWithProfile(
   manifestNumber: string,
   manifestDate: string,
   startIndex: number
-): Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[] {
-  const results: Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[] = [];
+): Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] {
+  const results: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] = [];
   const wbRegex = new RegExp(`^\\d{${settings.minWaybillLength},${settings.maxWaybillLength}}$`);
 
   for (const row of rows) {
@@ -338,8 +338,8 @@ function parseLinesWithRegexFallback(
   settings: AppSettings,
   manifestNumber: string,
   manifestDate: string
-): Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[] {
-  const results: Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[] = [];
+): Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] {
+  const results: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] = [];
   let wbRegex: RegExp;
   try {
     wbRegex = new RegExp(settings.extractionRegex);
@@ -421,7 +421,7 @@ function parseLinesWithRegexFallback(
 }
 
 function findDuplicateWaybills(
-  items: Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[]
+  items: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[]
 ): string[] {
   const counts = new Map<string, { display: string; count: number }>();
   for (const it of items) {
@@ -463,7 +463,7 @@ export async function parseManifestPdf(
   };
 
   let carriedProfile: ColumnHeaderProfile | null = null;
-  let allItems: Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[] = [];
+  let allItems: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] = [];
   const allTextLines: string[] = [];
   let totalExtractedTokens = 0;
 

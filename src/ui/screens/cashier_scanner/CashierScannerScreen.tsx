@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Camera,
   FolderPlus,
@@ -11,7 +10,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   computeGroupStats,
   computeSessionStats,
@@ -32,6 +30,7 @@ import {
   playSuccessFeedback,
 } from '../../../domain/scanner/SoundVibrationHelper';
 import { navigate } from '../../../lib/router';
+import { useResentParcels, useSessionDetail } from '../../../lib/useFirestoreData';
 import {
   ArabicTopBar,
   BigResultBanner,
@@ -39,7 +38,7 @@ import {
 } from '../../components/CommonComponents';
 
 interface CashierScannerScreenProps {
-  sessionId: number;
+  sessionId: string;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
@@ -56,28 +55,8 @@ export function CashierScannerScreen({
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
 
-  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const groups =
-    useLiveQuery(
-      () => db.manifest_groups.where('sessionId').equals(sessionId).sortBy('sortOrder'),
-      [sessionId]
-    ) ?? [];
-  const items =
-    useLiveQuery(
-      () => db.manifest_items.where('sessionId').equals(sessionId).toArray(),
-      [sessionId]
-    ) ?? [];
-  const scans =
-    useLiveQuery(
-      () =>
-        db.scan_records
-          .where('sessionId')
-          .equals(sessionId)
-          .reverse()
-          .sortBy('timestamp'),
-      [sessionId]
-    ) ?? [];
-  const resentParcels = useLiveQuery(() => db.resent_parcels.toArray(), []) ?? [];
+  const { session, groups, items, scans } = useSessionDetail(sessionId);
+  const resentParcels = useResentParcels();
 
   const resentMap = useMemo(() => buildResentMap(resentParcels), [resentParcels]);
   const stats = useMemo(
@@ -120,7 +99,7 @@ export function CashierScannerScreen({
   };
 
   /**
-   * Process one or multiple scanned codes (never opens camera, imageUri is always null).
+   * Process one or multiple scanned codes (text-only, never opens camera or saves images).
    */
   const processRawCodes = useCallback(
     async (raw: string) => {
@@ -139,7 +118,6 @@ export function CashierScannerScreen({
             source: ScanSource.HARDWARE_SCANNER,
             method: ScanMethod.HARDWARE_SCANNER,
             confidence: ConfidenceLevel.CONFIRMED,
-            imageUri: null,
           });
           setLastResult(res);
           if (res.status === VerificationStatus.VERIFIED) {

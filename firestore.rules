@@ -1,0 +1,340 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerRead(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function hasValidSessionParent(userId, sessionId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+        || existsAfter(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId));
+    }
+
+    // --- Validation Blueprints (synchronized with firebase-blueprint.json) ---
+    function isValidSession(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'createdAt', 'updatedAt',
+          'manifestNumber', 'manifestDate', 'tenantBranch', 'accountant',
+          'expectedOrdersCount', 'totalAmount', 'isCompleted', 'isMixedSession'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'createdAt', 'updatedAt',
+          'manifestNumber', 'manifestDate', 'tenantBranch', 'accountant',
+          'expectedOrdersCount', 'totalAmount', 'isCompleted', 'isMixedSession'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isBoundedString(data.name, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isBoundedString(data.manifestNumber, 200)
+        && isBoundedString(data.manifestDate, 64)
+        && isBoundedString(data.tenantBranch, 200)
+        && isBoundedString(data.accountant, 120)
+        && data.expectedOrdersCount is number
+        && data.expectedOrdersCount >= 0
+        && isBoundedString(data.totalAmount, 64)
+        && data.isCompleted is bool
+        && data.isMixedSession is bool;
+    }
+
+    function isValidManifestGroup(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'ownerId', 'sessionId', 'manifestNumber', 'manifestDate',
+          'tenantBranch', 'accountant', 'expectedOrdersCount',
+          'totalAmount', 'colorIndex', 'sortOrder', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sessionId', 'manifestNumber', 'manifestDate',
+          'tenantBranch', 'accountant', 'expectedOrdersCount',
+          'totalAmount', 'colorIndex', 'sortOrder', 'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.sessionId == sessionId
+        && isValidId(data.ownerId)
+        && isValidId(data.sessionId)
+        && isBoundedString(data.manifestNumber, 100)
+        && isBoundedString(data.manifestDate, 64)
+        && isBoundedString(data.tenantBranch, 200)
+        && isBoundedString(data.accountant, 120)
+        && data.expectedOrdersCount is number
+        && data.expectedOrdersCount >= 0
+        && isBoundedString(data.totalAmount, 64)
+        && data.colorIndex is number
+        && data.colorIndex >= 0 && data.colorIndex <= 5
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidManifestItem(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'ownerId', 'sessionId', 'manifestGroupId', 'manifestNumber',
+          'rowIndex', 'waybillNumber', 'date', 'seller', 'receiverPhone',
+          'address', 'waybillAmount', 'receivedAmount', 'deliveryFee',
+          'statusNote', 'quantity', 'isVerified'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sessionId', 'manifestGroupId', 'manifestNumber',
+          'rowIndex', 'waybillNumber', 'date', 'seller', 'receiverPhone',
+          'address', 'waybillAmount', 'receivedAmount', 'deliveryFee',
+          'statusNote', 'quantity', 'isVerified',
+          'verifiedAt', 'verificationSource', 'userNote'
+        ])
+        && data.ownerId == userId
+        && data.sessionId == sessionId
+        && isValidId(data.ownerId)
+        && isValidId(data.sessionId)
+        && isBoundedString(data.manifestGroupId, 128)
+        && isBoundedString(data.manifestNumber, 100)
+        && data.rowIndex is number
+        && data.rowIndex >= 0
+        && data.waybillNumber is string && data.waybillNumber.size() >= 1 && data.waybillNumber.size() <= 64
+        && isBoundedString(data.date, 64)
+        && isBoundedString(data.seller, 200)
+        && isBoundedString(data.receiverPhone, 64)
+        && isBoundedString(data.address, 400)
+        && isBoundedString(data.waybillAmount, 64)
+        && isBoundedString(data.receivedAmount, 64)
+        && isBoundedString(data.deliveryFee, 64)
+        && isBoundedString(data.statusNote, 300)
+        && data.quantity is number && data.quantity >= 1
+        && data.isVerified is bool
+        && isOptionalNumber(data, 'verifiedAt')
+        && isOptionalBoundedString(data, 'verificationSource', 64)
+        && isOptionalBoundedString(data, 'userNote', 500);
+    }
+
+    function isValidScanRecord(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'ownerId', 'sessionId', 'manifestGroupId', 'manifestNumber',
+          'code', 'timestamp', 'source', 'method', 'confidence',
+          'status', 'secondaryCodes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sessionId', 'manifestGroupId', 'manifestNumber',
+          'code', 'timestamp', 'source', 'method', 'confidence',
+          'status', 'matchedWaybill', 'note', 'secondaryCodes', 'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.sessionId == sessionId
+        && isValidId(data.ownerId)
+        && isValidId(data.sessionId)
+        && isBoundedString(data.manifestGroupId, 128)
+        && isBoundedString(data.manifestNumber, 100)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 128
+        && data.timestamp is number
+        && data.source in ['CAMERA', 'HARDWARE_SCANNER', 'PHOTO_BATCH', 'MANUAL']
+        && data.method in ['QR', 'BARCODE_1D', 'OCR', 'HARDWARE_SCANNER', 'MANUAL']
+        && data.confidence in ['CONFIRMED', 'LIKELY', 'SUGGESTED', 'CONFLICT', 'UNREADABLE']
+        && data.status in ['VERIFIED', 'MISSING', 'EXTRA', 'DUPLICATE', 'UNREADABLE', 'CONFLICT']
+        && isOptionalBoundedString(data, 'matchedWaybill', 64)
+        && isOptionalBoundedString(data, 'note', 500)
+        && isBoundedString(data.secondaryCodes, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidResentParcel(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'waybillNumber', 'seller', 'receiverPhone',
+          'address', 'waybillAmount', 'originManifestNumber',
+          'reasonOrNote', 'resentAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'waybillNumber', 'seller', 'receiverPhone',
+          'address', 'waybillAmount', 'originManifestNumber',
+          'reasonOrNote', 'resentAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.waybillNumber is string && data.waybillNumber.size() >= 1 && data.waybillNumber.size() <= 64
+        && isBoundedString(data.seller, 200)
+        && isBoundedString(data.receiverPhone, 64)
+        && isBoundedString(data.address, 400)
+        && isBoundedString(data.waybillAmount, 64)
+        && isBoundedString(data.originManifestNumber, 100)
+        && isBoundedString(data.reasonOrNote, 500)
+        && data.resentAt is number
+        && data.updatedAt is timestamp;
+    }
+
+    // --- /users/{userId}/sessions/{sessionId} ---
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isValidId(userId) && isValidId(sessionId) && isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(sessionId)
+        && isValidSession(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(sessionId)
+        && isValidSession(incoming(), userId)
+        && existing().ownerId == userId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'manifestNumber', 'manifestDate', 'tenantBranch',
+          'accountant', 'expectedOrdersCount', 'totalAmount',
+          'isCompleted', 'isMixedSession', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(sessionId)
+        && existing().ownerId == userId;
+
+      // Subcollection: groups
+      match /groups/{groupId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(groupId) && isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(groupId)
+          && isValidManifestGroup(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && hasValidSessionParent(userId, sessionId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(groupId)
+          && isValidManifestGroup(incoming(), userId, sessionId)
+          && existing().ownerId == userId
+          && incoming().ownerId == existing().ownerId
+          && incoming().sessionId == existing().sessionId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'manifestNumber', 'manifestDate', 'tenantBranch', 'accountant',
+            'expectedOrdersCount', 'totalAmount', 'colorIndex', 'sortOrder'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(groupId)
+          && existing().ownerId == userId;
+      }
+
+      // Subcollection: items (text-only manifest rows)
+      match /items/{itemId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(itemId) && isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(itemId)
+          && isValidManifestItem(incoming(), userId, sessionId)
+          && hasValidSessionParent(userId, sessionId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(itemId)
+          && isValidManifestItem(incoming(), userId, sessionId)
+          && existing().ownerId == userId
+          && incoming().ownerId == existing().ownerId
+          && incoming().sessionId == existing().sessionId
+          && (
+            // Action: Verify / Unverify
+            incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'verifiedAt', 'verificationSource'])
+            // Action: Undo verification (clears note too)
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'verifiedAt', 'verificationSource', 'userNote'])
+            // Action: Update user note
+            || incoming().diff(existing()).affectedKeys().hasOnly(['userNote'])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(itemId)
+          && existing().ownerId == userId;
+      }
+
+      // Subcollection: scans (text-only, NO imageUri)
+      match /scans/{scanId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(scanId) && isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(scanId)
+          && isValidScanRecord(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && hasValidSessionParent(userId, sessionId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidId(scanId)
+          && existing().ownerId == userId;
+      }
+    }
+
+    // --- /users/{userId}/resentParcels/{parcelId} ---
+    match /users/{userId}/resentParcels/{parcelId} {
+      allow get: if isValidId(userId) && isValidId(parcelId) && isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerRead(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(parcelId)
+        && isValidResentParcel(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(parcelId)
+        && isValidResentParcel(incoming(), userId)
+        && existing().ownerId == userId
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'waybillNumber', 'seller', 'receiverPhone', 'address',
+          'waybillAmount', 'originManifestNumber', 'reasonOrNote',
+          'resentAt', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(parcelId)
+        && existing().ownerId == userId;
+    }
+  }
+}

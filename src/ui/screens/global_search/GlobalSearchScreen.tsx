@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   FileText,
   Package,
@@ -7,7 +6,6 @@ import {
   Search,
   XCircle,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import { VerificationStatus } from '../../../domain/model/Enums';
 import type { GlobalSearchFilter, GlobalSearchHit } from '../../../domain/model/Models';
 import {
@@ -24,6 +22,7 @@ import {
   normalizeWaybillKey,
 } from '../../../domain/parser/TextCleanupHelper';
 import { navigate } from '../../../lib/router';
+import { useAllCloudData } from '../../../lib/useFirestoreData';
 import { ArabicSearchBar, ArabicTopBar } from '../../components/CommonComponents';
 
 const FILTER_OPTIONS: Array<{ key: GlobalSearchFilter; label: string }> = [
@@ -43,26 +42,17 @@ export function GlobalSearchScreen() {
     inputRef.current?.focus();
   }, []);
 
-  const data = useLiveQuery(async () => {
-    const [sessions, groups, items, scans, resent] = await Promise.all([
-      db.sessions.toArray(),
-      db.manifest_groups.toArray(),
-      db.manifest_items.toArray(),
-      db.scan_records.toArray(),
-      db.resent_parcels.toArray(),
-    ]);
-    return { sessions, groups, items, scans, resent };
-  }, []);
+  const cloud = useAllCloudData();
 
   const allHits = useMemo<GlobalSearchHit[]>(() => {
-    if (!data) return [];
+    if (!cloud.ready || !cloud.sessions) return [];
     const q = query.trim();
-    const resentMap = buildResentMap(data.resent);
-    const sessionById = new Map(data.sessions.map((s) => [s.id!, s]));
+    const resentMap = buildResentMap(cloud.resent);
+    const sessionById = new Map(cloud.sessions.map((s) => [s.id, s]));
 
     // Build map of linked manifest numbers per waybill key
     const linkedByKey = new Map<string, Set<string>>();
-    for (const it of data.items) {
+    for (const it of cloud.items) {
       if (!it.manifestNumber) continue;
       const k = normalizeWaybillKey(it.waybillNumber);
       if (!k) continue;
@@ -77,8 +67,8 @@ export function GlobalSearchScreen() {
     const hits: GlobalSearchHit[] = [];
 
     // 1. Manifests / Sessions
-    for (const s of data.sessions) {
-      const sGroups = data.groups.filter((g) => g.sessionId === s.id);
+    for (const s of cloud.sessions) {
+      const sGroups = cloud.groups.filter((g) => g.sessionId === s.id);
       if (sGroups.length > 0) {
         for (const g of sGroups) {
           if (!q || matchesSessionOrGroup(s, g, q)) {
@@ -115,7 +105,7 @@ export function GlobalSearchScreen() {
     }
 
     // 2. Resent parcels
-    for (const rp of data.resent) {
+    for (const rp of cloud.resent) {
       const linked = Array.from(linkedByKey.get(normalizeWaybillKey(rp.waybillNumber)) ?? []);
       if (!q || matchesResentParcel(rp, linked, q)) {
         hits.push({
@@ -135,7 +125,7 @@ export function GlobalSearchScreen() {
 
     // 3. Manifest items (limit display to 150 when empty query to stay snappy)
     if (q) {
-      for (const it of data.items) {
+      for (const it of cloud.items) {
         if (matchesManifestItem(it, q)) {
           const parentSession = sessionById.get(it.sessionId);
           const resentFlag = isItemResent(it, resentMap);
@@ -160,7 +150,7 @@ export function GlobalSearchScreen() {
       }
 
       // 4. Extra / unmatched scan records
-      for (const sc of data.scans) {
+      for (const sc of cloud.scans) {
         if (sc.status === VerificationStatus.EXTRA && matchesExtraScan(sc, q)) {
           const parentSession = sessionById.get(sc.sessionId);
           hits.push({
@@ -179,7 +169,7 @@ export function GlobalSearchScreen() {
     }
 
     return hits;
-  }, [data, query]);
+  }, [cloud.ready, cloud.sessions, cloud.groups, cloud.items, cloud.scans, cloud.resent, query]);
 
   const filteredHits = useMemo(() => {
     if (filter === 'all') return allHits;

@@ -15,11 +15,11 @@ import { navigate } from '../../../lib/router';
 import { ArabicTopBar } from '../../components/CommonComponents';
 
 interface ManifestImportScreenProps {
-  sessionId: number;
+  sessionId: string;
   settings: AppSettings;
 }
 
-type EditableRow = Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>;
+type EditableRow = Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>;
 
 export function ManifestImportScreen({ sessionId, settings }: ManifestImportScreenProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);

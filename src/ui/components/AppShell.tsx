@@ -1,6 +1,6 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Home,
+  LogOut,
   Moon,
   PackageCheck,
   RefreshCw,
@@ -8,9 +8,10 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { db } from '../../data/local/AppDatabase';
 import type { AppSettings } from '../../domain/model/Models';
+import { useAuth } from '../../lib/FirebaseContext';
 import { navigate, type Route } from '../../lib/router';
+import { useResentParcels } from '../../lib/useFirestoreData';
 
 interface AppShellProps {
   route: Route;
@@ -20,7 +21,9 @@ interface AppShellProps {
 }
 
 export function AppShell({ route, settings, onToggleTheme, children }: AppShellProps) {
-  const resentCount = useLiveQuery(() => db.resent_parcels.count(), []) ?? 0;
+  const { user, logout } = useAuth();
+  const resentParcels = useResentParcels();
+  const resentCount = resentParcels.length;
 
   const isNavActive = (key: 'home' | 'search' | 'resent' | 'settings') => {
     if (key === 'home') {
@@ -59,7 +62,7 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] dark:bg-[#0B111A] text-[#0F172A] dark:text-[#F1F5F9]">
-      {/* Desktop RTL Sidebar (Right edge) */}
+      {/* Desktop RTL Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-white dark:bg-[#131D2A] border-l border-[#CBD5E1] dark:border-[#334155] no-print">
         <div className="px-5 h-16 flex items-center gap-3 border-b border-[#CBD5E1] dark:border-[#334155]">
           <div className="w-9 h-9 rounded-xl bg-[#0F3B66] text-white flex items-center justify-center shrink-0">
@@ -70,7 +73,7 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
               مدقق البريد
             </div>
             <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate">
-              فرز وتدقيق طرود ورواجع
+              سحابة جوجل النصّية
             </div>
           </div>
         </div>
@@ -104,16 +107,34 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#CBD5E1] dark:border-[#334155]">
+        <div className="p-3 border-t border-[#CBD5E1] dark:border-[#334155] space-y-1.5">
+          {user && (
+            <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[#0B111A] text-xs">
+              <div className="font-bold text-[#0F172A] dark:text-[#F1F5F9] truncate">
+                {user.displayName || 'حساب جوجل'}
+              </div>
+              <div className="text-[11px] text-[#64748B] truncate" dir="ltr">
+                {user.email}
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onToggleTheme}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors cursor-pointer"
           >
-            <span className="flex items-center gap-2.5">
-              {settings.darkTheme ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              <span>{settings.darkTheme ? 'الوضع الفاتح' : 'الوضع الداكن'}</span>
-            </span>
+            {settings.darkTheme ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <span>{settings.darkTheme ? 'الوضع الفاتح' : 'الوضع الداكن'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#DC2626] hover:bg-[#FEE2E2] dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>تسجيل الخروج</span>
           </button>
         </div>
       </aside>
@@ -121,7 +142,7 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
       {/* Main Content */}
       <main className="flex-1 min-w-0 pb-20 lg:pb-0">{children}</main>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="تنقل الهاتف"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#131D2A]/95 backdrop-blur-sm border-t border-[#CBD5E1] dark:border-[#334155] grid grid-cols-4 no-print"

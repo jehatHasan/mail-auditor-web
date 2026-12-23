@@ -1,6 +1,6 @@
 import type { AppSettings } from '../../domain/model/Models';
 
-const SETTINGS_KEY = 'parcel_checker_settings_v1';
+const SETTINGS_KEY = 'parcel_checker_settings_v2';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   minWaybillLength: 4,
@@ -12,8 +12,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   framesToConfirm: 2,
   singleLabelPerImage: true,
   darkTheme: false,
-  saveScanPhotos: true,
-  autoSavePhotosToPhone: true,
 };
 
 export function loadSettings(): AppSettings {
@@ -56,14 +54,6 @@ export function loadSettings(): AppSettings {
           : DEFAULT_SETTINGS.singleLabelPerImage,
       darkTheme:
         typeof parsed.darkTheme === 'boolean' ? parsed.darkTheme : DEFAULT_SETTINGS.darkTheme,
-      saveScanPhotos:
-        typeof parsed.saveScanPhotos === 'boolean'
-          ? parsed.saveScanPhotos
-          : DEFAULT_SETTINGS.saveScanPhotos,
-      autoSavePhotosToPhone:
-        typeof parsed.autoSavePhotosToPhone === 'boolean'
-          ? parsed.autoSavePhotosToPhone
-          : DEFAULT_SETTINGS.autoSavePhotosToPhone,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CheckCircle2,
   Images,
@@ -7,7 +6,6 @@ import {
   StopCircle,
   XCircle,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   findMatchingManifestItem,
   verifyCode,
@@ -23,16 +21,16 @@ import type { AppSettings, VerifyResult } from '../../../domain/model/Models';
 import { findCloseWaybillMatch } from '../../../domain/parser/TextCleanupHelper';
 import { decodeImageFile } from '../../../domain/scanner/BarcodeDecoderEngine';
 import { navigate } from '../../../lib/router';
+import { useSessionDetail } from '../../../lib/useFirestoreData';
 import { ArabicTopBar } from '../../components/CommonComponents';
 
 interface BatchPhotoScreenProps {
-  sessionId: number;
+  sessionId: string;
   settings: AppSettings;
 }
 
 interface BatchItemResult {
   fileName: string;
-  preview: string | null;
   code: string;
   confidence: ConfidenceLevel;
   method: ScanMethod;
@@ -53,17 +51,11 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
     idx: number;
     scannedCode: string;
     candidate: string;
-    preview: string | null;
     method: ScanMethod;
     secondaryCodes: string[];
   } | null>(null);
 
-  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const items =
-    useLiveQuery(
-      () => db.manifest_items.where('sessionId').equals(sessionId).toArray(),
-      [sessionId]
-    ) ?? [];
+  const { session, items } = useSessionDetail(sessionId);
 
   const handleFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
@@ -81,7 +73,7 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
       setProgress({ done: i + 1, total: files.length });
 
       try {
-        const { decoded, previewDataUrl } = await decodeImageFile(file, settings, true);
+        const { decoded } = await decodeImageFile(file, settings, true);
         if (!decoded) {
           const vRes = await verifyCode({
             sessionId,
@@ -89,13 +81,11 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
             source: ScanSource.PHOTO_BATCH,
             method: ScanMethod.OCR,
             confidence: ConfidenceLevel.UNREADABLE,
-            imageUri: settings.saveScanPhotos ? previewDataUrl : null,
             note: `غير مقروء: ${file.name}`,
           });
           setResults((prev) => [
             {
               fileName: file.name,
-              preview: previewDataUrl,
               code: 'غير مقروء',
               confidence: ConfidenceLevel.UNREADABLE,
               method: ScanMethod.OCR,
@@ -118,7 +108,6 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
           setResults((prev) => [
             {
               fileName: file.name,
-              preview: previewDataUrl,
               code: decoded.code,
               confidence: ConfidenceLevel.SUGGESTED,
               method: decoded.method,
@@ -132,7 +121,6 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
             idx: entryIdx,
             scannedCode: decoded.code,
             candidate: fuzzy.candidate,
-            preview: previewDataUrl,
             method: decoded.method,
             secondaryCodes: settings.singleLabelPerImage ? [] : decoded.secondaryCodes,
           });
@@ -147,14 +135,12 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
           source: ScanSource.PHOTO_BATCH,
           method: decoded.method,
           confidence: decoded.confidence,
-          imageUri: settings.saveScanPhotos ? previewDataUrl : null,
           secondaryCodes: settings.singleLabelPerImage ? [] : decoded.secondaryCodes,
         });
 
         setResults((prev) => [
           {
             fileName: file.name,
-            preview: previewDataUrl,
             code: decoded.code,
             confidence: decoded.confidence,
             method: decoded.method,
@@ -167,7 +153,6 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
         setResults((prev) => [
           {
             fileName: file.name,
-            preview: null,
             code: 'خطأ في القراءة',
             confidence: ConfidenceLevel.UNREADABLE,
             method: ScanMethod.OCR,
@@ -191,7 +176,6 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
       source: ScanSource.PHOTO_BATCH,
       method: pendingFuzzy.method,
       confidence: accept ? ConfidenceLevel.CONFIRMED : ConfidenceLevel.LIKELY,
-      imageUri: settings.saveScanPhotos ? pendingFuzzy.preview : null,
       secondaryCodes: pendingFuzzy.secondaryCodes,
       note: accept
         ? `تأكيد مطابقة مقترحة (${pendingFuzzy.scannedCode} ← ${pendingFuzzy.candidate})`
@@ -217,8 +201,8 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
   return (
     <div className="min-h-full">
       <ArabicTopBar
-        title={`معالجة الصور دفعة واحدة — ${session?.name || ''}`}
-        subtitle="ارفع صور الملصقات لقراءة الباركود 360° والـ OCR بالتسلسل"
+        title={`قراءة الصور دفعة واحدة — ${session?.name || ''}`}
+        subtitle="تُقرأ النصوص والباركودات مؤقتاً في الذاكرة دون حفظ أي صور"
         onBack={() => navigate({ name: 'dashboard', sessionId })}
       />
 
@@ -305,13 +289,6 @@ export function BatchPhotoScreen({ sessionId, settings }: BatchPhotoScreenProps)
                     key={`${r.fileName}_${i}`}
                     className="rounded-2xl border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#131D2A] p-3.5 flex gap-3.5 items-start"
                   >
-                    {r.preview && (
-                      <img
-                        src={r.preview}
-                        alt={r.fileName}
-                        className="w-20 h-20 rounded-xl object-cover border border-[#CBD5E1] shrink-0"
-                      />
-                    )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono font-bold text-sm ltr-isolate text-[#0F172A] dark:text-[#F1F5F9]">

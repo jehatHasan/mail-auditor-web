@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CameraOff,
-  Download,
   Flashlight,
   FolderPlus,
   Keyboard,
@@ -14,7 +12,6 @@ import {
   VolumeX,
   ZoomIn,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   computeSessionStats,
   undoLastScan,
@@ -31,14 +28,11 @@ import { buildResentMap, findResentMatch } from '../../../domain/parser/ResentAn
 import { formatTimeAr } from '../../../domain/parser/TextCleanupHelper';
 import { decodeCanvas360 } from '../../../domain/scanner/BarcodeDecoderEngine';
 import {
-  captureCompressedJpeg,
-  downloadSessionPhotosAsZip,
-} from '../../../domain/scanner/ScanPhotoStorage';
-import {
   playErrorFeedback,
   playSuccessFeedback,
 } from '../../../domain/scanner/SoundVibrationHelper';
 import { navigate } from '../../../lib/router';
+import { useResentParcels, useSessionDetail } from '../../../lib/useFirestoreData';
 import {
   ArabicTopBar,
   BigResultBanner,
@@ -46,7 +40,7 @@ import {
 } from '../../components/CommonComponents';
 
 interface LiveScannerScreenProps {
-  sessionId: number;
+  sessionId: string;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
@@ -75,39 +69,14 @@ export function LiveScannerScreen({
   const [manualInput, setManualInput] = useState('');
   const [lastResult, setLastResult] = useState<VerifyResult | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [zipBusy, setZipBusy] = useState(false);
 
-  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const groups =
-    useLiveQuery(
-      () => db.manifest_groups.where('sessionId').equals(sessionId).sortBy('sortOrder'),
-      [sessionId]
-    ) ?? [];
-  const items =
-    useLiveQuery(
-      () => db.manifest_items.where('sessionId').equals(sessionId).toArray(),
-      [sessionId]
-    ) ?? [];
-  const scans =
-    useLiveQuery(
-      () =>
-        db.scan_records
-          .where('sessionId')
-          .equals(sessionId)
-          .reverse()
-          .sortBy('timestamp'),
-      [sessionId]
-    ) ?? [];
-  const resentParcels = useLiveQuery(() => db.resent_parcels.toArray(), []) ?? [];
+  const { session, groups, items, scans } = useSessionDetail(sessionId);
+  const resentParcels = useResentParcels();
 
   const resentMap = useMemo(() => buildResentMap(resentParcels), [resentParcels]);
   const stats = useMemo(
     () => computeSessionStats(session, items, scans, resentMap),
     [session, items, scans, resentMap]
-  );
-  const photosCount = useMemo(
-    () => scans.filter((s) => Boolean(s.imageUri)).length,
-    [scans]
   );
 
   const showToast = (msg: string) => {
@@ -120,8 +89,7 @@ export function LiveScannerScreen({
       code: string,
       source: ScanSource,
       method: ScanMethod,
-      confidence: ConfidenceLevel,
-      imageUri: string | null
+      confidence: ConfidenceLevel
     ) => {
       const res = await verifyCode({
         sessionId,
@@ -129,7 +97,6 @@ export function LiveScannerScreen({
         source,
         method,
         confidence,
-        imageUri,
       });
       setLastResult(res);
       if (res.status === VerificationStatus.VERIFIED) {
@@ -220,15 +187,11 @@ export function LiveScannerScreen({
               sameCountRef.current = 0;
               lastVerifiedAtRef.current = now;
               lastVerifiedCodeRef.current = decoded.code;
-              const photo = settings.saveScanPhotos
-                ? captureCompressedJpeg(video, 800, 0.65)
-                : null;
               await handleVerifiedCode(
                 decoded.code,
                 ScanSource.CAMERA,
                 decoded.method,
-                decoded.confidence,
-                photo
+                decoded.confidence
               );
               busyRef.current = false;
             }
@@ -254,7 +217,6 @@ export function LiveScannerScreen({
     handleVerifiedCode,
     settings.cooldownMs,
     settings.framesToConfirm,
-    settings.saveScanPhotos,
   ]);
 
   const toggleTorch = async () => {
@@ -292,8 +254,7 @@ export function LiveScannerScreen({
       manualInput.trim(),
       ScanSource.MANUAL,
       ScanMethod.MANUAL,
-      ConfidenceLevel.CONFIRMED,
-      null
+      ConfidenceLevel.CONFIRMED
     );
     setManualInput('');
     setManualOpen(false);
@@ -306,16 +267,6 @@ export function LiveScannerScreen({
       showToast(`تم التراجع عن آخر مسحة: ${undone.code}`);
     } else {
       showToast('لا توجد مسحات للتراجع عنها.');
-    }
-  };
-
-  const handleExportPhotosZip = async () => {
-    setZipBusy(true);
-    try {
-      const count = await downloadSessionPhotosAsZip(session?.name || `session_${sessionId}`, scans);
-      showToast(count > 0 ? `تم تحميل ${count} صورة توثيق.` : 'لا توجد صور محفوظة لهذه الجلسة.');
-    } finally {
-      setZipBusy(false);
     }
   };
 
@@ -468,18 +419,6 @@ export function LiveScannerScreen({
                 <Undo2 className="w-4 h-4" />
                 <span>تراجع عن آخر مسحة</span>
               </button>
-
-              {photosCount > 0 && (
-                <button
-                  type="button"
-                  disabled={zipBusy}
-                  onClick={handleExportPhotosZip}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#131D2A] text-xs sm:text-sm font-semibold cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>{zipBusy ? 'جاري التجهيز...' : `حفظ الصور ZIP (${photosCount})`}</span>
-                </button>
-              )}
             </div>
 
             {manualOpen && (

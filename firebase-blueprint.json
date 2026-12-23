@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "Session": {
+      "title": "Session",
+      "description": "An audit session representing one or more imported PDF shipping manifests.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "object", "format": "timestamp" },
+        "updatedAt": { "type": "object", "format": "timestamp" },
+        "manifestNumber": { "type": "string", "maxLength": 200 },
+        "manifestDate": { "type": "string", "maxLength": 64 },
+        "tenantBranch": { "type": "string", "maxLength": 200 },
+        "accountant": { "type": "string", "maxLength": 120 },
+        "expectedOrdersCount": { "type": "number" },
+        "totalAmount": { "type": "string", "maxLength": 64 },
+        "isCompleted": { "type": "boolean" },
+        "isMixedSession": { "type": "boolean" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "createdAt",
+        "updatedAt",
+        "manifestNumber",
+        "manifestDate",
+        "tenantBranch",
+        "accountant",
+        "expectedOrdersCount",
+        "totalAmount",
+        "isCompleted",
+        "isMixedSession"
+      ]
+    },
+    "ManifestGroup": {
+      "title": "ManifestGroup",
+      "description": "A sub-manifest inside a single or mixed audit session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manifestNumber": { "type": "string", "maxLength": 100 },
+        "manifestDate": { "type": "string", "maxLength": 64 },
+        "tenantBranch": { "type": "string", "maxLength": 200 },
+        "accountant": { "type": "string", "maxLength": 120 },
+        "expectedOrdersCount": { "type": "number" },
+        "totalAmount": { "type": "string", "maxLength": 64 },
+        "colorIndex": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "object", "format": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "sessionId",
+        "manifestNumber",
+        "manifestDate",
+        "tenantBranch",
+        "accountant",
+        "expectedOrdersCount",
+        "totalAmount",
+        "colorIndex",
+        "sortOrder",
+        "createdAt"
+      ]
+    },
+    "ManifestItem": {
+      "title": "ManifestItem",
+      "description": "A single parcel waybill row imported from a manifest PDF (text-only).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manifestGroupId": { "type": "string", "maxLength": 128 },
+        "manifestNumber": { "type": "string", "maxLength": 100 },
+        "rowIndex": { "type": "number" },
+        "waybillNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 64 },
+        "seller": { "type": "string", "maxLength": 200 },
+        "receiverPhone": { "type": "string", "maxLength": 64 },
+        "address": { "type": "string", "maxLength": 400 },
+        "waybillAmount": { "type": "string", "maxLength": 64 },
+        "receivedAmount": { "type": "string", "maxLength": 64 },
+        "deliveryFee": { "type": "string", "maxLength": 64 },
+        "statusNote": { "type": "string", "maxLength": 300 },
+        "quantity": { "type": "number" },
+        "isVerified": { "type": "boolean" },
+        "verifiedAt": { "type": "number" },
+        "verificationSource": { "type": "string", "maxLength": 64 },
+        "userNote": { "type": "string", "maxLength": 500 }
+      },
+      "required": [
+        "ownerId",
+        "sessionId",
+        "manifestGroupId",
+        "manifestNumber",
+        "rowIndex",
+        "waybillNumber",
+        "date",
+        "seller",
+        "receiverPhone",
+        "address",
+        "waybillAmount",
+        "receivedAmount",
+        "deliveryFee",
+        "statusNote",
+        "quantity",
+        "isVerified"
+      ]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Text-only barcode scan event record without images.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manifestGroupId": { "type": "string", "maxLength": 128 },
+        "manifestNumber": { "type": "string", "maxLength": 100 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "timestamp": { "type": "number" },
+        "source": { "type": "string", "enum": ["CAMERA", "HARDWARE_SCANNER", "PHOTO_BATCH", "MANUAL"] },
+        "method": { "type": "string", "enum": ["QR", "BARCODE_1D", "OCR", "HARDWARE_SCANNER", "MANUAL"] },
+        "confidence": { "type": "string", "enum": ["CONFIRMED", "LIKELY", "SUGGESTED", "CONFLICT", "UNREADABLE"] },
+        "status": { "type": "string", "enum": ["VERIFIED", "MISSING", "EXTRA", "DUPLICATE", "UNREADABLE", "CONFLICT"] },
+        "matchedWaybill": { "type": "string", "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 500 },
+        "secondaryCodes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "object", "format": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "sessionId",
+        "manifestGroupId",
+        "manifestNumber",
+        "code",
+        "timestamp",
+        "source",
+        "method",
+        "confidence",
+        "status",
+        "secondaryCodes",
+        "createdAt"
+      ]
+    },
+    "ResentParcel": {
+      "title": "ResentParcel",
+      "description": "Shared registry of resent parcels excluded from missing counts and amounts across all sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waybillNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "seller": { "type": "string", "maxLength": 200 },
+        "receiverPhone": { "type": "string", "maxLength": 64 },
+        "address": { "type": "string", "maxLength": 400 },
+        "waybillAmount": { "type": "string", "maxLength": 64 },
+        "originManifestNumber": { "type": "string", "maxLength": 100 },
+        "reasonOrNote": { "type": "string", "maxLength": 500 },
+        "resentAt": { "type": "number" },
+        "updatedAt": { "type": "object", "format": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "waybillNumber",
+        "seller",
+        "receiverPhone",
+        "address",
+        "waybillAmount",
+        "originManifestNumber",
+        "reasonOrNote",
+        "resentAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/Session" },
+      "description": "Audit sessions owned by the authenticated user."
+    },
+    "/users/{userId}/sessions/{sessionId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/ManifestGroup" },
+      "description": "Sub-manifests within an audit session."
+    },
+    "/users/{userId}/sessions/{sessionId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ManifestItem" },
+      "description": "Waybill parcel rows within an audit session (text-only)."
+    },
+    "/users/{userId}/sessions/{sessionId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "Text-only barcode scan records within an audit session."
+    },
+    "/users/{userId}/resentParcels/{parcelId}": {
+      "schema": { "$ref": "#/entities/ResentParcel" },
+      "description": "Independent resent parcels registry owned by the authenticated user."
+    }
+  }
+}

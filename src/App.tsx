@@ -5,8 +5,10 @@ import {
   saveSettings,
 } from './data/local/PreferencesManager';
 import type { AppSettings } from './domain/model/Models';
+import { FirebaseProvider } from './lib/FirebaseContext';
 import { parseHashRoute, type Route } from './lib/router';
 import { AppShell } from './ui/components/AppShell';
+import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { BatchPhotoScreen } from './ui/screens/batch_photo/BatchPhotoScreen';
 import { CashierScannerScreen } from './ui/screens/cashier_scanner/CashierScannerScreen';
 import { DashboardScreen } from './ui/screens/dashboard/DashboardScreen';
@@ -100,12 +102,16 @@ export default function App() {
   };
 
   return (
-    <AppShell
-      route={route}
-      settings={settings}
-      onToggleTheme={() => updateSettings({ darkTheme: !settings.darkTheme })}
-    >
-      {renderScreen()}
-    </AppShell>
+    <ErrorBoundary>
+      <FirebaseProvider>
+        <AppShell
+          route={route}
+          settings={settings}
+          onToggleTheme={() => updateSettings({ darkTheme: !settings.darkTheme })}
+        >
+          {renderScreen()}
+        </AppShell>
+      </FirebaseProvider>
+    </ErrorBoundary>
   );
 }

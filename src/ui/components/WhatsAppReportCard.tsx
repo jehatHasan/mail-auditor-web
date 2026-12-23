@@ -19,7 +19,7 @@ interface WhatsAppReportCardProps {
   items: ManifestItem[];
   scans: ScanRecord[];
   resentParcels: ResentParcel[];
-  defaultGroupId?: number | null;
+  defaultGroupId?: string | null;
 }
 
 export function WhatsAppReportCard({

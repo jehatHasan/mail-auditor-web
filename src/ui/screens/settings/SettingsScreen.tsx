@@ -179,10 +179,10 @@ export function SettingsScreen({ settings, onUpdateSettings }: SettingsScreenPro
           </div>
         </section>
 
-        {/* Appearance & Photos (9–11) */}
+        {/* Appearance & Cloud Storage (9) */}
         <section className="rounded-2xl border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#131D2A] p-5 space-y-3">
           <h2 className="text-sm font-bold text-[#0F3B66] dark:text-[#93C5FD] mb-2">
-            المظهر وصور التوثيق
+            المظهر والتخزين السحابي
           </h2>
 
           <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
@@ -198,33 +198,13 @@ export function SettingsScreen({ settings, onUpdateSettings }: SettingsScreenPro
             />
           </label>
 
-          <label className="flex items-center justify-between gap-4 py-1 border-t border-[#E2E8F0] dark:border-[#1E293B] pt-3 cursor-pointer">
-            <div>
-              <div className="text-sm font-semibold">10. حفظ صور التوثيق عند المسح بالكاميرا</div>
-              <div className="text-xs text-[#64748B]">تُضغط الصور وتُحفظ محلياً (لا تنطبق على وضع الكاشير)</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.saveScanPhotos}
-              onChange={(e) => onUpdateSettings({ saveScanPhotos: e.target.checked })}
-              className="w-5 h-5 accent-[#0F3B66]"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-4 py-1 border-t border-[#E2E8F0] dark:border-[#1E293B] pt-3 cursor-pointer">
-            <div>
-              <div className="text-sm font-semibold">
-                11. تنزيل/حفظ الصور تلقائياً على الجهاز عند انتهاء الكشف
-              </div>
-              <div className="text-xs text-[#64748B]">تجهيز أرشيف صور التوثيق للتحميل السريع</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.autoSavePhotosToPhone}
-              onChange={(e) => onUpdateSettings({ autoSavePhotosToPhone: e.target.checked })}
-              className="w-5 h-5 accent-[#0F3B66]"
-            />
-          </label>
+          <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] pt-3">
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+              تم إلغاء ميزة حفظ الصور نهائياً لتخفيف الحجم وتسريع العمل. تُحفظ جميع البيانات النصية
+              (الكشوفات، الوصولات، نتائج التدقيق، وسجل البريد المعاد إرساله) تلقائياً وبشكل خاص داخل
+              حسابك في خادم جوجل السحابي (Firebase Firestore).
+            </p>
+          </div>
         </section>
       </div>
     </div>

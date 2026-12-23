@@ -101,7 +101,6 @@ function tryDecodeCanvas(
 
 /**
  * Decodes barcodes & QR codes at all 4 orientations: 0°, 180°, 90°, 270°.
- * Falls back to contrast-enhanced pass if standard luminance fails.
  */
 export function decodeCanvas360(
   sourceCanvas: HTMLCanvasElement,
@@ -170,7 +169,7 @@ export function extractCandidatesFromOcrText(
 }
 
 /**
- * Decodes an uploaded image file: tries 360° ZXing barcode first, then Tesseract OCR fallback.
+ * Decodes an uploaded image file strictly in memory and returns TEXT ONLY (never saves images).
  */
 export async function decodeImageFile(
   file: File,
@@ -178,75 +177,62 @@ export async function decodeImageFile(
   allowOcrFallback = true
 ): Promise<{
   decoded: DecodedBarcode | null;
-  previewDataUrl: string | null;
   ocrRawText?: string;
 }> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('تعذرت قراءة الصورة'));
-    reader.readAsDataURL(file);
-  });
-
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('تعذر تحميل الصورة'));
-    el.src = dataUrl;
-  });
-
-  const maxSide = 1400;
-  const scale = Math.max(img.naturalWidth, img.naturalHeight) > maxSide
-    ? maxSide / Math.max(img.naturalWidth, img.naturalHeight)
-    : 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { decoded: null, previewDataUrl: dataUrl };
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  // Compressed preview for storage
-  const pScale = canvas.width > 800 ? 800 / canvas.width : 1;
-  const pCanvas = document.createElement('canvas');
-  pCanvas.width = Math.max(1, Math.round(canvas.width * pScale));
-  pCanvas.height = Math.max(1, Math.round(canvas.height * pScale));
-  const pCtx = pCanvas.getContext('2d');
-  pCtx?.drawImage(canvas, 0, 0, pCanvas.width, pCanvas.height);
-  const previewDataUrl = pCanvas.toDataURL('image/jpeg', 0.65);
-
-  const hit = decodeCanvas360(canvas, false);
-  if (hit) {
-    return { decoded: hit, previewDataUrl };
-  }
-
-  if (!allowOcrFallback) {
-    return { decoded: null, previewDataUrl };
-  }
-
-  // OCR fallback using Tesseract.js (digits/English label text)
+  const objectUrl = URL.createObjectURL(file);
   try {
-    const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker('eng');
-    const res = await worker.recognize(canvas);
-    await worker.terminate();
-    const rawText = res.data.text || '';
-    const candidates = extractCandidatesFromOcrText(rawText, settings);
-    if (candidates.length > 0) {
-      return {
-        decoded: {
-          code: candidates[0],
-          method: ScanMethod.OCR,
-          confidence: ConfidenceLevel.LIKELY,
-          angle: 0,
-          secondaryCodes: settings.singleLabelPerImage ? [] : candidates.slice(1),
-        },
-        previewDataUrl,
-        ocrRawText: rawText,
-      };
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('تعذر تحميل الصورة'));
+      el.src = objectUrl;
+    });
+
+    const maxSide = 1400;
+    const scale =
+      Math.max(img.naturalWidth, img.naturalHeight) > maxSide
+        ? maxSide / Math.max(img.naturalWidth, img.naturalHeight)
+        : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { decoded: null };
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const hit = decodeCanvas360(canvas, false);
+    if (hit) {
+      return { decoded: hit };
     }
-    return { decoded: null, previewDataUrl, ocrRawText: rawText };
-  } catch {
-    return { decoded: null, previewDataUrl };
+
+    if (!allowOcrFallback) {
+      return { decoded: null };
+    }
+
+    try {
+      const { createWorker } = await import('tesseract.js');
+      const worker = await createWorker('eng');
+      const res = await worker.recognize(canvas);
+      await worker.terminate();
+      const rawText = res.data.text || '';
+      const candidates = extractCandidatesFromOcrText(rawText, settings);
+      if (candidates.length > 0) {
+        return {
+          decoded: {
+            code: candidates[0],
+            method: ScanMethod.OCR,
+            confidence: ConfidenceLevel.LIKELY,
+            angle: 0,
+            secondaryCodes: settings.singleLabelPerImage ? [] : candidates.slice(1),
+          },
+          ocrRawText: rawText,
+        };
+      }
+      return { decoded: null, ocrRawText: rawText };
+    } catch {
+      return { decoded: null };
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
 }

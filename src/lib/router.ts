@@ -1,12 +1,12 @@
 export type Route =
   | { name: 'home' }
-  | { name: 'import'; sessionId: number }
-  | { name: 'import-mixed'; sessionId: number }
-  | { name: 'scanner'; sessionId: number }
-  | { name: 'cashier'; sessionId: number }
-  | { name: 'batch'; sessionId: number }
-  | { name: 'dashboard'; sessionId: number }
-  | { name: 'export'; sessionId: number }
+  | { name: 'import'; sessionId: string }
+  | { name: 'import-mixed'; sessionId: string }
+  | { name: 'scanner'; sessionId: string }
+  | { name: 'cashier'; sessionId: string }
+  | { name: 'batch'; sessionId: string }
+  | { name: 'dashboard'; sessionId: string }
+  | { name: 'export'; sessionId: string }
   | { name: 'search' }
   | { name: 'resent' }
   | { name: 'settings' };
@@ -18,9 +18,11 @@ export function parseHashRoute(hash: string): Route {
   if (cleaned === '/resent') return { name: 'resent' };
   if (cleaned === '/settings') return { name: 'settings' };
 
-  const m = cleaned.match(/^\/sessions\/(\d+)\/(import-mixed|import|scanner|cashier|batch|dashboard|export)$/);
+  const m = cleaned.match(
+    /^\/sessions\/([a-zA-Z0-9_-]+)\/(import-mixed|import|scanner|cashier|batch|dashboard|export)$/
+  );
   if (m) {
-    const sessionId = Number(m[1]);
+    const sessionId = m[1];
     const action = m[2] as
       | 'import'
       | 'import-mixed'

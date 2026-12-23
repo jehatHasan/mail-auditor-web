@@ -1,9 +1,11 @@
 import type { ConfidenceLevel, ScanMethod, ScanSource, VerificationStatus } from './Enums';
 
 export interface Session {
-  id?: number;
+  id: string;
+  ownerId: string;
   name: string;
   createdAt: number;
+  updatedAt?: number;
   manifestNumber: string;
   manifestDate: string;
   tenantBranch: string;
@@ -15,8 +17,9 @@ export interface Session {
 }
 
 export interface ManifestGroup {
-  id?: number;
-  sessionId: number;
+  id: string;
+  ownerId: string;
+  sessionId: string;
   manifestNumber: string;
   manifestDate: string;
   tenantBranch: string;
@@ -29,9 +32,10 @@ export interface ManifestGroup {
 }
 
 export interface ManifestItem {
-  id?: number;
-  sessionId: number;
-  manifestGroupId: number;
+  id: string;
+  ownerId: string;
+  sessionId: string;
+  manifestGroupId: string;
   manifestNumber: string;
   rowIndex: number;
   waybillNumber: string;
@@ -51,9 +55,10 @@ export interface ManifestItem {
 }
 
 export interface ScanRecord {
-  id?: number;
-  sessionId: number;
-  manifestGroupId: number;
+  id: string;
+  ownerId: string;
+  sessionId: string;
+  manifestGroupId: string;
   manifestNumber: string;
   code: string;
   timestamp: number;
@@ -62,13 +67,13 @@ export interface ScanRecord {
   confidence: ConfidenceLevel | string;
   status: VerificationStatus | string;
   matchedWaybill: string | null;
-  imageUri: string | null;
   note: string | null;
   secondaryCodes: string;
 }
 
 export interface ResentParcel {
-  id?: number;
+  id: string;
+  ownerId: string;
   waybillNumber: string;
   seller: string;
   receiverPhone: string;
@@ -89,8 +94,6 @@ export interface AppSettings {
   framesToConfirm: number;
   singleLabelPerImage: boolean;
   darkTheme: boolean;
-  saveScanPhotos: boolean;
-  autoSavePhotosToPhone: boolean;
 }
 
 export interface ManifestParsedResult {
@@ -101,7 +104,7 @@ export interface ManifestParsedResult {
   accountant: string;
   expectedOrdersCount: number;
   totalAmount: string;
-  items: Omit<ManifestItem, 'id' | 'sessionId' | 'manifestGroupId'>[];
+  items: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[];
   duplicateWaybills: string[];
   usedOcrFallback: boolean;
   warnings: string[];
@@ -159,8 +162,8 @@ export type GlobalSearchFilter = 'all' | 'items' | 'manifests' | 'resent' | 'ext
 export interface GlobalSearchHit {
   type: 'item' | 'manifest' | 'resent' | 'extra';
   key: string;
-  sessionId?: number;
-  manifestGroupId?: number;
+  sessionId?: string;
+  manifestGroupId?: string;
   title: string;
   subtitle: string;
   meta: string;

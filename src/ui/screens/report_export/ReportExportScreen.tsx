@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, FileDown, FileSpreadsheet, Images } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
+import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { computeSessionStats } from '../../../data/repository/ParcelRepository';
 import {
   exportSessionCsv,
@@ -9,43 +7,26 @@ import {
 } from '../../../domain/export/ReportExporter';
 import { buildResentMap } from '../../../domain/parser/ResentAndSearchHelper';
 import { formatIqd } from '../../../domain/parser/TextCleanupHelper';
-import { downloadSessionPhotosAsZip } from '../../../domain/scanner/ScanPhotoStorage';
 import { navigate } from '../../../lib/router';
+import { useResentParcels, useSessionDetail } from '../../../lib/useFirestoreData';
 import { ArabicTopBar, manifestGroupColor } from '../../components/CommonComponents';
 import { WhatsAppReportCard } from '../../components/WhatsAppReportCard';
 
 interface ReportExportScreenProps {
-  sessionId: number;
+  sessionId: string;
 }
 
 export function ReportExportScreen({ sessionId }: ReportExportScreenProps) {
-  const [zipBusy, setZipBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const groups =
-    useLiveQuery(
-      () => db.manifest_groups.where('sessionId').equals(sessionId).sortBy('sortOrder'),
-      [sessionId]
-    ) ?? [];
-  const items =
-    useLiveQuery(
-      () => db.manifest_items.where('sessionId').equals(sessionId).sortBy('rowIndex'),
-      [sessionId]
-    ) ?? [];
-  const scans =
-    useLiveQuery(
-      () => db.scan_records.where('sessionId').equals(sessionId).toArray(),
-      [sessionId]
-    ) ?? [];
-  const resentParcels = useLiveQuery(() => db.resent_parcels.toArray(), []) ?? [];
+  const { session, groups, items, scans } = useSessionDetail(sessionId);
+  const resentParcels = useResentParcels();
 
   const resentMap = useMemo(() => buildResentMap(resentParcels), [resentParcels]);
   const stats = useMemo(
     () => computeSessionStats(session, items, scans, resentMap),
     [session, items, scans, resentMap]
   );
-  const photosCount = useMemo(() => scans.filter((s) => Boolean(s.imageUri)).length, [scans]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -127,7 +108,7 @@ export function ReportExportScreen({ sessionId }: ReportExportScreenProps) {
         </div>
 
         {/* Export Actions */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <button
             type="button"
             onClick={() =>
@@ -156,35 +137,6 @@ export function ReportExportScreen({ sessionId }: ReportExportScreenProps) {
                 تصدير ملف CSV / Excel
               </div>
               <div className="text-[11px] text-[#64748B]">UTF-8 BOM بـ 11 عموداً عربياً</div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            disabled={photosCount === 0 || zipBusy}
-            onClick={async () => {
-              setZipBusy(true);
-              try {
-                const count = await downloadSessionPhotosAsZip(session.name, scans);
-                showToast(`تم تنزيل ${count} صورة في ملف ZIP.`);
-              } finally {
-                setZipBusy(false);
-              }
-            }}
-            className="flex flex-col items-start gap-2 p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#131D2A] hover:border-[#0F3B66] disabled:opacity-50 text-right cursor-pointer"
-          >
-            {zipBusy ? (
-              <Download className="w-6 h-6 text-[#0284C7] animate-bounce" />
-            ) : (
-              <Images className="w-6 h-6 text-[#0284C7]" />
-            )}
-            <div>
-              <div className="text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                تنزيل صور التوثيق (ZIP)
-              </div>
-              <div className="text-[11px] text-[#64748B] tabular-nums">
-                {photosCount} صورة محفوظة
-              </div>
             </div>
           </button>
         </div>

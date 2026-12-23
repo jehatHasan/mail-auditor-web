@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Edit3,
   ListPlus,
@@ -9,11 +8,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   deleteResentById,
   findLatestManifestItemByWaybillGlobal,
-  getLinkedManifestNumbersByWaybill,
   saveResentParcel,
   saveResentParcelsBatch,
 } from '../../../data/repository/ParcelRepository';
@@ -26,6 +23,7 @@ import {
   splitBatchCodes,
 } from '../../../domain/parser/TextCleanupHelper';
 import { navigate } from '../../../lib/router';
+import { useAllCloudData, useResentParcels } from '../../../lib/useFirestoreData';
 import {
   ArabicSearchBar,
   ArabicTopBar,
@@ -54,11 +52,22 @@ export function ResentParcelsScreen() {
   const [batchText, setBatchText] = useState('');
   const [batchNote, setBatchNote] = useState('');
 
-  const parcels =
-    useLiveQuery(() => db.resent_parcels.orderBy('resentAt').reverse().toArray(), []) ?? [];
-  const linkedMap =
-    useLiveQuery(() => getLinkedManifestNumbersByWaybill(), []) ??
-    new Map<string, string[]>();
+  const parcels = useResentParcels();
+  const cloud = useAllCloudData();
+  const linkedMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const it of cloud.items) {
+      if (!it.manifestNumber) continue;
+      const key = normalizeWaybillKey(it.waybillNumber);
+      if (!key) continue;
+      const existing = map.get(key) ?? [];
+      if (!existing.includes(it.manifestNumber)) {
+        existing.push(it.manifestNumber);
+        map.set(key, existing);
+      }
+    }
+    return map;
+  }, [cloud.items]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);

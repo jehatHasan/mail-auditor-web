@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Camera,
   CheckCircle2,
-  Download,
   FileDown,
   FolderPlus,
   Images,
@@ -13,10 +11,7 @@ import {
   StickyNote,
   Undo2,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import {
   computeGroupStats,
   computeSessionStats,
@@ -38,13 +33,9 @@ import {
 import {
   formatDateTimeAr,
   formatIqd,
-  normalizeWaybillKey,
 } from '../../../domain/parser/TextCleanupHelper';
-import {
-  downloadDataUrl,
-  downloadSessionPhotosAsZip,
-} from '../../../domain/scanner/ScanPhotoStorage';
 import { navigate } from '../../../lib/router';
+import { useResentParcels, useSessionDetail } from '../../../lib/useFirestoreData';
 import {
   ArabicSearchBar,
   ArabicTopBar,
@@ -54,47 +45,25 @@ import {
 import { WhatsAppReportCard } from '../../components/WhatsAppReportCard';
 
 interface DashboardScreenProps {
-  sessionId: number;
+  sessionId: string;
 }
 
 type DashboardTab = 'all' | 'verified' | 'missing' | 'resent' | 'extras' | 'unreadable';
 
 export function DashboardScreen({ sessionId }: DashboardScreenProps) {
-  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [detailItem, setDetailItem] = useState<ManifestItem | null>(null);
-  const [photoZoom, setPhotoZoom] = useState(1);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteEditing, setNoteEditing] = useState(false);
   const [resentDialogItem, setResentDialogItem] = useState<ManifestItem | null>(null);
   const [resentReasonDraft, setResentReasonDraft] = useState('');
   const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
-  const [zipBusy, setZipBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const groups =
-    useLiveQuery(
-      () => db.manifest_groups.where('sessionId').equals(sessionId).sortBy('sortOrder'),
-      [sessionId]
-    ) ?? [];
-  const allItems =
-    useLiveQuery(
-      () => db.manifest_items.where('sessionId').equals(sessionId).sortBy('rowIndex'),
-      [sessionId]
-    ) ?? [];
-  const allScans =
-    useLiveQuery(
-      () =>
-        db.scan_records
-          .where('sessionId')
-          .equals(sessionId)
-          .reverse()
-          .sortBy('timestamp'),
-      [sessionId]
-    ) ?? [];
-  const resentParcels = useLiveQuery(() => db.resent_parcels.toArray(), []) ?? [];
+  const { session, groups, items: allItems, scans: allScans } = useSessionDetail(sessionId);
+  const resentParcels = useResentParcels();
 
   const resentMap = useMemo(() => buildResentMap(resentParcels), [resentParcels]);
 
@@ -136,22 +105,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
     [groups, allItems, resentMap]
   );
 
-  const photoByWaybillKey = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const s of allScans) {
-      if (s.imageUri && s.matchedWaybill) {
-        const key = `${s.manifestGroupId}:${normalizeWaybillKey(s.matchedWaybill)}`;
-        if (!m.has(key)) m.set(key, s.imageUri);
-      }
-    }
-    return m;
-  }, [allScans]);
-
-  const totalPhotosCount = useMemo(
-    () => allScans.filter((s) => Boolean(s.imageUri)).length,
-    [allScans]
-  );
-
   const extraScans = useMemo(
     () =>
       scopedScans.filter(
@@ -188,7 +141,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
     setDetailItem(item);
     setNoteDraft(item.userNote || '');
     setNoteEditing(false);
-    setPhotoZoom(1);
   };
 
   const handleToggleVerified = async (item: ManifestItem) => {
@@ -202,7 +154,7 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
 
   const handleSaveNote = async () => {
     if (!detailItem?.id) return;
-    await updateManifestItemNote(detailItem.id, noteDraft.trim() || null);
+    await updateManifestItemNote(sessionId, detailItem.id, noteDraft.trim() || null);
     setDetailItem({ ...detailItem, userNote: noteDraft.trim() || null });
     setNoteEditing(false);
     showToast('تم حفظ الملاحظة.');
@@ -229,31 +181,9 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
     showToast('تم إلغاء حالة إعادة الإرسال.');
   };
 
-  const handleSavePhotosZip = async () => {
-    setZipBusy(true);
-    try {
-      const count = await downloadSessionPhotosAsZip(
-        session?.name || `session_${sessionId}`,
-        allScans
-      );
-      showToast(count > 0 ? `تم تحميل ${count} صورة.` : 'لا توجد صور محفوظة.');
-    } finally {
-      setZipBusy(false);
-    }
-  };
-
-  const getItemPhoto = (item: ManifestItem): string | null => {
-    return (
-      photoByWaybillKey.get(
-        `${item.manifestGroupId}:${normalizeWaybillKey(item.waybillNumber)}`
-      ) ?? null
-    );
-  };
-
   const detailResent = detailItem
     ? findResentMatch(detailItem.waybillNumber, resentMap)
     : null;
-  const detailPhoto = detailItem ? getItemPhoto(detailItem) : null;
 
   const tabs: Array<{ key: DashboardTab; label: string; count: number }> = [
     { key: 'all', label: 'الكل', count: stats.totalManifestItems + stats.extrasCount },
@@ -445,19 +375,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
               <RefreshCw className="w-4 h-4" />
               <span>المعاد إرساله</span>
             </button>
-            {totalPhotosCount > 0 && (
-              <button
-                type="button"
-                disabled={zipBusy}
-                onClick={handleSavePhotosZip}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#334155] text-xs font-semibold cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>
-                  {zipBusy ? 'جاري التحميل...' : `حفظ صور الملصقات (${totalPhotosCount} صورة)`}
-                </span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -650,7 +567,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
                     {filteredItems.map((item) => {
                       const rp = findResentMatch(item.waybillNumber, resentMap);
                       const resentFlag = isItemResent(item, resentMap);
-                      const hasPhoto = Boolean(getItemPhoto(item));
                       const group = groups.find((g) => g.id === item.manifestGroupId);
                       return (
                         <tr
@@ -664,14 +580,9 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
                             {item.rowIndex}
                           </td>
                           <td className="p-3">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono font-bold ltr-isolate">
-                                {item.waybillNumber}
-                              </span>
-                              {hasPhoto && (
-                                <Camera className="w-3.5 h-3.5 text-[#0F3B66] dark:text-[#93C5FD]" />
-                              )}
-                            </div>
+                            <span className="font-mono font-bold ltr-isolate">
+                              {item.waybillNumber}
+                            </span>
                             {groups.length > 1 && group && (
                               <span
                                 className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold text-white"
@@ -728,7 +639,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
               {filteredItems.map((item) => {
                 const rp = findResentMatch(item.waybillNumber, resentMap);
                 const resentFlag = isItemResent(item, resentMap);
-                const hasPhoto = Boolean(getItemPhoto(item));
                 const group = groups.find((g) => g.id === item.manifestGroupId);
                 return (
                   <button
@@ -754,7 +664,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
                             #{group.manifestNumber || group.id}
                           </span>
                         )}
-                        {hasPhoto && <Camera className="w-3.5 h-3.5 text-[#0F3B66]" />}
                       </div>
 
                       {item.isVerified ? (
@@ -854,51 +763,6 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
                   {detailItem.seller || 'غير محدد'}
                 </div>
               </div>
-
-              {/* Verification Photo with Zoom 1x–4x */}
-              {detailPhoto && (
-                <div className="rounded-xl border border-[#CBD5E1] dark:border-[#334155] overflow-hidden">
-                  <div className="px-3 py-2 bg-[#F1F5F9] dark:bg-[#1E293B] flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold">صورة الملصق الموثقة</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setPhotoZoom((z) => Math.max(1, z - 0.5))}
-                        className="p-1 rounded hover:bg-white dark:hover:bg-[#0B111A] cursor-pointer"
-                        aria-label="تصغير"
-                      >
-                        <ZoomOut className="w-4 h-4" />
-                      </button>
-                      <span className="tabular-nums font-bold">{photoZoom.toFixed(1)}×</span>
-                      <button
-                        type="button"
-                        onClick={() => setPhotoZoom((z) => Math.min(4, z + 0.5))}
-                        className="p-1 rounded hover:bg-white dark:hover:bg-[#0B111A] cursor-pointer"
-                        aria-label="تكبير"
-                      >
-                        <ZoomIn className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadDataUrl(detailPhoto, `waybill_${detailItem.waybillNumber}.jpg`)
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0F3B66] text-white font-bold cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" /> تحميل
-                      </button>
-                    </div>
-                  </div>
-                  <div className="max-h-72 overflow-auto bg-[#0B111A] flex items-center justify-center p-2">
-                    <img
-                      src={detailPhoto}
-                      alt={`ملصق الطرد ${detailItem.waybillNumber}`}
-                      style={{ transform: `scale(${photoZoom})`, transformOrigin: 'center' }}
-                      className="max-h-64 rounded transition-transform"
-                    />
-                  </div>
-                </div>
-              )}
 
               {/* Details Table */}
               <div className="grid grid-cols-2 gap-3 text-sm">

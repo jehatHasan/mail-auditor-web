@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,16 +6,16 @@ import {
   Loader2,
   Trash2,
 } from 'lucide-react';
-import { db } from '../../../data/local/AppDatabase';
 import { saveMixedManifestsIntoSession } from '../../../data/repository/ParcelRepository';
 import type { AppSettings, ManifestParsedResult } from '../../../domain/model/Models';
 import { parseManifestPdf } from '../../../domain/parser/ManifestParser';
 import { formatIqd, parseAmountToLong } from '../../../domain/parser/TextCleanupHelper';
 import { navigate } from '../../../lib/router';
+import { useSessionDetail } from '../../../lib/useFirestoreData';
 import { ArabicTopBar, manifestGroupColor } from '../../components/CommonComponents';
 
 interface MixedManifestImportScreenProps {
-  sessionId: number;
+  sessionId: string;
   settings: AppSettings;
 }
 
@@ -32,12 +31,7 @@ export function MixedManifestImportScreen({
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const existingSession = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
-  const existingGroups =
-    useLiveQuery(
-      () => db.manifest_groups.where('sessionId').equals(sessionId).sortBy('sortOrder'),
-      [sessionId]
-    ) ?? [];
+  const { session: existingSession, groups: existingGroups } = useSessionDetail(sessionId);
 
   const handleFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter(
