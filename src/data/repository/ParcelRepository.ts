@@ -29,12 +29,10 @@ import {
 } from '../../domain/parser/TextCleanupHelper';
 import { auth, safeGenerateId, safeWaybillDocId } from '../../lib/firebase';
 
+const LOCAL_OWNER_ID = 'shared-local-owner';
+
 function requireUid(): string {
-  const uid = auth.currentUser?.uid;
-  if (!uid) {
-    throw new Error('يرجى ربط حساب Google Drive أولاً لحفظ البيانات.');
-  }
-  return uid;
+  return auth.currentUser?.uid || LOCAL_OWNER_ID;
 }
 
 function clamp(val: string | undefined | null, maxLen: number): string {
