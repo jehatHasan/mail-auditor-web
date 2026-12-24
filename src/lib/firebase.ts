@@ -1,73 +1,89 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, Timestamp } from 'firebase/firestore';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+for (const scope of DRIVE_SCOPES) {
+  googleProvider.addScope(scope);
+}
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
+// In-memory OAuth access token cache ONLY (never stored in localStorage/sessionStorage).
+let cachedAccessToken: string | null = null;
+let isSigningIn = false;
+const authExpiredListeners = new Set<() => void>();
+
+export function getAccessToken(): string | null {
+  return cachedAccessToken;
 }
 
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+export function clearAccessToken(): void {
+  cachedAccessToken = null;
+}
+
+export function subscribeAuthExpired(listener: () => void): () => void {
+  authExpiredListeners.add(listener);
+  return () => {
+    authExpiredListeners.delete(listener);
   };
 }
 
-export function handleFirestoreError(
-  error: unknown,
-  operationType: OperationType,
-  path: string | null
-): never {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+export function notifyAuthExpired(): void {
+  cachedAccessToken = null;
+  authExpiredListeners.forEach((fn) => fn());
 }
 
-export function toMillis(val: unknown): number {
-  if (val instanceof Timestamp) return val.toMillis();
-  if (typeof val === 'number') return val;
-  if (val && typeof val === 'object' && 'seconds' in val) {
-    return Number((val as { seconds: number }).seconds) * 1000;
+export function initDriveAuth(
+  onAuthSuccess: (user: User, token: string) => void,
+  onAuthFailure: () => void
+): () => void {
+  return onAuthStateChanged(auth, (user: User | null) => {
+    if (user) {
+      if (cachedAccessToken) {
+        onAuthSuccess(user, cachedAccessToken);
+      } else if (!isSigningIn) {
+        cachedAccessToken = null;
+        onAuthFailure();
+      }
+    } else {
+      cachedAccessToken = null;
+      onAuthFailure();
+    }
+  });
+}
+
+export async function googleDriveSignIn(): Promise<{
+  user: User;
+  accessToken: string;
+}> {
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('تعذر الحصول على تصريح الوصول إلى Google Drive.');
+    }
+    cachedAccessToken = credential.accessToken;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
   }
-  return Date.now();
+}
+
+export async function logoutDrive(): Promise<void> {
+  await signOut(auth);
+  cachedAccessToken = null;
 }
 
 export function safeGenerateId(prefix = 'id'): string {
@@ -86,15 +102,3 @@ export function safeWaybillDocId(rawWaybill: string): string {
   const id = cleaned ? `wb_${cleaned}` : safeGenerateId('wb');
   return id.slice(0, 120);
 }
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-void testConnection();

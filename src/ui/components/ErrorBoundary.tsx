@@ -23,11 +23,11 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      let friendly = 'حدث خطأ غير متوقع أثناء الاتصال بقاعدة البيانات.';
-      if (this.state.message.includes('Quota exceeded')) {
-        friendly = 'تم تجاوز الحصة اليومية المجانية لقاعدة البيانات. تُعاد الحصة تلقائياً غداً.';
-      } else if (this.state.message.includes('insufficient permissions')) {
-        friendly = 'صلاحية الوصول مرفوضة. تأكد من تسجيل الدخول بحساب جوجل مفعّل.';
+      let friendly = 'حدث خطأ غير متوقع أثناء الاتصال بحساب Google Drive.';
+      if (this.state.message.includes('انتهت جلسة') || this.state.message.includes('401')) {
+        friendly = 'انتهت جلسة Google Drive. أعد تحميل الصفحة وسجّل الدخول مجدداً.';
+      } else if (this.state.message.includes('insufficient') || this.state.message.includes('403')) {
+        friendly = 'صلاحية الوصول إلى Google Drive غير مكتملة. تأكد من منح الإذن عند تسجيل الدخول.';
       }
       return (
         <div className="min-h-screen flex items-center justify-center p-4 bg-[#F8FAFC] dark:bg-[#0B111A]">

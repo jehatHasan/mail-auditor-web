@@ -1,5 +1,9 @@
 import {
+  CheckCircle2,
+  ExternalLink,
+  FolderSync,
   Home,
+  Loader2,
   LogOut,
   Moon,
   PackageCheck,
@@ -8,10 +12,11 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
+import { DRIVE_FOLDER_NAME } from '../../data/drive/GoogleDriveClient';
 import type { AppSettings } from '../../domain/model/Models';
 import { useAuth } from '../../lib/FirebaseContext';
 import { navigate, type Route } from '../../lib/router';
-import { useResentParcels } from '../../lib/useFirestoreData';
+import { useDriveState, useResentParcels } from '../../lib/useFirestoreData';
 
 interface AppShellProps {
   route: Route;
@@ -21,7 +26,8 @@ interface AppShellProps {
 }
 
 export function AppShell({ route, settings, onToggleTheme, children }: AppShellProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, syncNow } = useAuth();
+  const drive = useDriveState();
   const resentParcels = useResentParcels();
   const resentCount = resentParcels.length;
 
@@ -73,7 +79,11 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
               مدقق البريد
             </div>
             <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate">
-              سحابة جوجل النصّية
+              {drive.syncMode === 'apps_script'
+                ? 'حفظ تلقائي في Google Drive'
+                : drive.syncMode === 'oauth'
+                  ? 'مرتبط بحساب Google Drive'
+                  : 'مفتوح مباشرة — حفظ تلقائي'}
             </div>
           </div>
         </div>
@@ -108,7 +118,69 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
         </nav>
 
         <div className="p-3 border-t border-[#CBD5E1] dark:border-[#334155] space-y-1.5">
-          {user && (
+          {/* Storage Sync Card */}
+          <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0B111A] border border-[#E2E8F0] dark:border-[#1E293B] text-xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#0F3B66] dark:text-[#93C5FD] truncate">
+                {drive.syncing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                )}
+                <span className="truncate">
+                  {drive.syncing
+                    ? 'جاري الحفظ...'
+                    : drive.syncMode === 'local'
+                      ? 'حفظ محلي تلقائي'
+                      : 'محفوظ في Drive'}
+                </span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                title="مزامنة الآن"
+                className="p-1 rounded hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+              >
+                <FolderSync className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate" title={DRIVE_FOLDER_NAME}>
+              {drive.syncMode === 'local' ? (
+                <span>الحفظ في الخلفية بدون تسجيل دخول</span>
+              ) : (
+                <>
+                  المجلد: <strong>{DRIVE_FOLDER_NAME}</strong>
+                </>
+              )}
+            </div>
+
+            {drive.folderUrl ? (
+              <a
+                href={drive.folderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0284C7] hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>فتح المجلد في Google Drive</span>
+              </a>
+            ) : (
+              drive.syncMode === 'local' && (
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: 'settings' })}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0284C7] hover:underline cursor-pointer"
+                >
+                  <FolderSync className="w-3 h-3" />
+                  <span>تفعيل الحفظ التلقائي على Drive</span>
+                </button>
+              )
+            )}
+          </div>
+
+          {user && drive.syncMode === 'oauth' && (
             <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[#0B111A] text-xs">
               <div className="font-bold text-[#0F172A] dark:text-[#F1F5F9] truncate">
                 {user.displayName || 'حساب جوجل'}
@@ -128,19 +200,35 @@ export function AppShell({ route, settings, onToggleTheme, children }: AppShellP
             <span>{settings.darkTheme ? 'الوضع الفاتح' : 'الوضع الداكن'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#DC2626] hover:bg-[#FEE2E2] dark:hover:bg-red-950/50 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
-          </button>
+          {user && drive.syncMode === 'oauth' && (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#DC2626] hover:bg-[#FEE2E2] dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>فصل حساب Drive</span>
+            </button>
+          )}
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-20 lg:pb-0">{children}</main>
+      <main className="flex-1 min-w-0 pb-20 lg:pb-0">
+        {drive.syncError && (
+          <div className="bg-[#FEE2E2] border-b border-[#FCA5A5] text-[#991B1B] px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 no-print">
+            <span>{drive.syncError}</span>
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              className="px-3 py-1 rounded-lg bg-[#DC2626] text-white font-bold cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
