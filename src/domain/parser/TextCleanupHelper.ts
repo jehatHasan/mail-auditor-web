@@ -117,12 +117,49 @@ export function normalizeDateSeparators(input: string): string {
   return input.replace(/[\u037F\u0398\u038E\u0387\u037E;Θ]/g, '/');
 }
 
+/**
+ * Known 2-letter Arabic ligatures emitted in reversed visual order by PDF exporters
+ * (e.g. "مل" instead of "لم" in "المبلغ"/"المستلم", "يف" instead of "في" in "صافي").
+ * Applied ONLY to isolated fragmented PDF tokens (never to whole Arabic words).
+ */
+const REVERSED_PDF_DIGRAPHS: Record<string, string> = {
+  مل: 'لم',
+  رص: 'صر',
+  يئ: 'ئي',
+  يف: 'في',
+  ري: 'ير',
+  رش: 'شر',
+  يل: 'لي',
+  ني: 'ين',
+  رس: 'سر',
+  ىل: 'لى',
+  رت: 'تر',
+};
+
+export function fixReversedPdfDigraph(fragment: string): string {
+  if (!fragment) return '';
+  if (REVERSED_PDF_DIGRAPHS[fragment]) {
+    return REVERSED_PDF_DIGRAPHS[fragment];
+  }
+  return fragment;
+}
+
 export function cleanGeneralText(input: string): string {
   if (!input) return '';
   const nfkc = input.normalize('NFKC');
   const stripped = stripBidiAndInvisible(nfkc);
   const digits = normalizeDigits(stripped);
-  return digits.replace(/\s+/g, ' ').trim();
+  const normalizedArabic = digits
+    .replace(/\u06CC/g, '\u064A') // Farsi Yeh (ی) -> Arabic Yeh (ي)
+    .replace(/\u06A9/g, '\u0643') // Farsi Kaf (ک) -> Arabic Kaf (ك)
+    .replace(/\u06BE/g, '\u0647') // Heh Doachashmee -> Arabic Heh
+    .replace(/\u06D5/g, '\u0629'); // Ae -> Teh Marbuta
+  // Fix mirrored RTL parentheses like "القادسية )ديوانية(" -> "القادسية (ديوانية)"
+  const fixedParens = normalizedArabic.replace(
+    /\)\s*([^()]*[\u0600-\u06FF][^()]*)\s*\(/g,
+    '($1)'
+  );
+  return fixedParens.replace(/\s+/g, ' ').trim();
 }
 
 /**

@@ -700,6 +700,12 @@ export function DashboardScreen({ sessionId }: DashboardScreenProps) {
                       )}
                     </div>
 
+                    {item.statusNote && (
+                      <div className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                        الحالة: {item.statusNote}
+                      </div>
+                    )}
+
                     {resentFlag && (
                       <div className="text-[11px] font-bold text-[#075985] dark:text-sky-300">
                         معاد إرساله — ليس من النواقص
