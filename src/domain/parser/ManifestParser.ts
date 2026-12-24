@@ -366,6 +366,7 @@ function extractHeaderMetadata(
   pageIsFragmented: boolean,
   current: {
     manifestNumber: string;
+    partnerBatchNumber: string;
     date: string;
     tenantBranch: string;
     accountant: string;
@@ -391,6 +392,15 @@ function extractHeaderMetadata(
         );
         if (mExplicit && !/^\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}$/.test(mExplicit[1])) {
           current.manifestNumber = cleanWaybillCode(mExplicit[1]);
+        }
+      }
+
+      if (!current.partnerBatchNumber) {
+        const mBatch = line.match(
+          /(?:رقم\s*دفعة\s*الشريك|رقم\s*الدفعة|دفعة\s*الشريك|batch\s*(?:no|number|#)?)\s*[:#\-]?\s*([A-Za-z0-9\-]+)/i
+        );
+        if (mBatch && !/^\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}$/.test(mBatch[1])) {
+          current.partnerBatchNumber = cleanWaybillCode(mBatch[1]);
         }
       }
 
@@ -673,7 +683,8 @@ function parseLinesWithRegexFallback(
   settings: AppSettings,
   manifestNumber: string,
   manifestDate: string,
-  defaultSeller: string
+  defaultSeller: string,
+  excludedIds: Set<string> = new Set()
 ): Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] {
   const results: Omit<ManifestItem, 'id' | 'ownerId' | 'sessionId' | 'manifestGroupId'>[] = [];
   let wbRegex: RegExp;
@@ -686,7 +697,10 @@ function parseLinesWithRegexFallback(
   for (const rawLine of lines) {
     const line = normalizeDateSeparators(cleanGeneralText(rawLine));
     if (!line || line.length < 4) continue;
-    if (/^(?:تاريخ|التاريخ|رقم الكشف|رقم دفعة|العميل|المحاسب|المجموع|الإجمالي|الاجمالي|الفرع|صافي|توقيع)/.test(line)) {
+    if (/(?:رقم\s*الكشف|رقم\s*دفعة|دفعة\s*الشريك|عدد\s*الطلبات|المبلغ\s*الكلي|صافي\s*الاستلام|توقيع\s*مسؤول|توقيع\s*المتجر)/.test(line)) {
+      continue;
+    }
+    if (/^(?:تاريخ|التاريخ|العميل|المحاسب|المجموع|الإجمالي|الاجمالي|الفرع)/.test(line)) {
       continue;
     }
 
@@ -705,6 +719,7 @@ function parseLinesWithRegexFallback(
     const wbMatch = lineWithoutDate.match(wbRegex);
     if (!wbMatch) continue;
     const waybill = cleanWaybillCode(wbMatch[0]);
+    if (excludedIds.has(normalizeWaybillKey(waybill))) continue;
     if (
       waybill.length < settings.minWaybillLength ||
       waybill.length > settings.maxWaybillLength
@@ -791,6 +806,7 @@ export async function parseManifestPdf(
 
   const headerMeta = {
     manifestNumber: '',
+    partnerBatchNumber: '',
     date: '',
     tenantBranch: '',
     accountant: '',
@@ -856,13 +872,18 @@ export async function parseManifestPdf(
   let usedOcrFallback = false;
   const warnings: string[] = [];
 
+  const excludedHeaderIds = new Set<string>();
+  if (headerMeta.manifestNumber) excludedHeaderIds.add(normalizeWaybillKey(headerMeta.manifestNumber));
+  if (headerMeta.partnerBatchNumber) excludedHeaderIds.add(normalizeWaybillKey(headerMeta.partnerBatchNumber));
+
   if (allItems.length === 0 && allTextLines.length > 0) {
     allItems = parseLinesWithRegexFallback(
       allTextLines,
       settings,
       headerMeta.manifestNumber,
       headerMeta.date,
-      headerMeta.tenantBranch
+      headerMeta.tenantBranch,
+      excludedHeaderIds
     );
   }
 
@@ -897,7 +918,8 @@ export async function parseManifestPdf(
         settings,
         headerMeta.manifestNumber,
         headerMeta.date,
-        headerMeta.tenantBranch
+        headerMeta.tenantBranch,
+        excludedHeaderIds
       );
       if (allItems.length === 0) {
         warnings.push('لم يتم استخراج وصولات تلقائياً من الصور. يمكنك إضافتها يدوياً من جدول المراجعة.');
